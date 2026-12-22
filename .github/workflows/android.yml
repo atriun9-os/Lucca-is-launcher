@@ -1,0 +1,269 @@
+
+name: Build Lucca is LAUNCHER
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/luccais/launcher
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "LuccaIsLauncher"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+          }
+          EOF
+
+          echo "android.useAndroidX=true" > gradle.properties
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.luccais.launcher"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "com.luccais.launcher"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN"/>
+                      <category android:name="android.intent.category.LAUNCHER"/>
+                  </intent>
+              </queries>
+              <application
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="Lucca is LAUNCHER">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.HOME"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/luccais/launcher/MainActivity.kt <<'EOF'
+          package com.luccais.launcher
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.view.Gravity
+          import android.widget.*
+          import android.content.Intent
+          import android.view.ViewGroup
+
+          class MainActivity : Activity() {
+              private val white = Color.WHITE
+              private val blue = Color.rgb(110, 210, 255)
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  window.statusBarColor = Color.rgb(8, 15, 28)
+                  window.navigationBarColor = Color.rgb(8, 15, 28)
+
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER_HORIZONTAL
+                      setPadding(24, 45, 24, 20)
+                      background = GradientDrawable(
+                          GradientDrawable.Orientation.TL_BR,
+                          intArrayOf(
+                              Color.rgb(7, 15, 29),
+                              Color.rgb(22, 43, 66),
+                              Color.rgb(8, 15, 28)
+                          )
+                      )
+                  }
+
+                  val title = TextView(this).apply {
+                      text = "LUCCA IS"
+                      textSize = 16f
+                      setTextColor(blue)
+                      gravity = Gravity.CENTER
+                  }
+
+                  val subtitle = TextView(this).apply {
+                      text = "LAUNCHER"
+                      textSize = 32f
+                      setTextColor(white)
+                      gravity = Gravity.CENTER
+                  }
+
+                  val clock = TextView(this).apply {
+                      text = java.text.SimpleDateFormat("HH:mm").format(java.util.Date())
+                      textSize = 55f
+                      setTextColor(white)
+                      gravity = Gravity.CENTER
+                      setPadding(0, 45, 0, 35)
+                  }
+
+                  val search = EditText(this).apply {
+                      hint = "Pesquisar aplicativos..."
+                      setHintTextColor(Color.LTGRAY)
+                      setTextColor(white)
+                      textSize = 16f
+                      setPadding(20, 15, 20, 15)
+                      background = GradientDrawable().apply {
+                          setColor(Color.argb(45, 210, 235, 255))
+                          cornerRadius = 35f
+                          setStroke(1, Color.argb(100, 200, 230, 255))
+                      }
+                  }
+
+                  val list = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                  }
+
+                  val scroll = ScrollView(this)
+                  scroll.addView(list)
+
+                  fun loadApps(query: String) {
+                      list.removeAllViews()
+                      val intent = Intent(Intent.ACTION_MAIN)
+                          .addCategory(Intent.CATEGORY_LAUNCHER)
+
+                      val apps = packageManager.queryIntentActivities(intent, 0)
+                          .filter {
+                              it.loadLabel(packageManager).toString()
+                                  .contains(query, true)
+                          }
+                          .sortedBy {
+                              it.loadLabel(packageManager).toString()
+                          }
+
+                      apps.forEach { app ->
+                          val row = LinearLayout(this).apply {
+                              gravity = Gravity.CENTER_VERTICAL
+                              setPadding(15, 12, 15, 12)
+                              background = GradientDrawable().apply {
+                                  setColor(Color.argb(35, 220, 240, 255))
+                                  cornerRadius = 25f
+                                  setStroke(1, Color.argb(65, 220, 240, 255))
+                              }
+                          }
+
+                          val icon = ImageView(this).apply {
+                              setImageDrawable(app.loadIcon(packageManager))
+                          }
+
+                          row.addView(icon, LinearLayout.LayoutParams(48, 48))
+
+                          val name = TextView(this).apply {
+                              text = app.loadLabel(packageManager)
+                              textSize = 16f
+                              setTextColor(white)
+                              setPadding(18, 0, 0, 0)
+                          }
+
+                          row.addView(name)
+                          row.setOnClickListener {
+                              val launch = packageManager
+                                  .getLaunchIntentForPackage(
+                                      app.activityInfo.packageName
+                                  )
+                              if (launch != null) startActivity(launch)
+                          }
+
+                          val params = LinearLayout.LayoutParams(
+                              ViewGroup.LayoutParams.MATCH_PARENT, 70
+                          )
+                          params.bottomMargin = 10
+                          list.addView(row, params)
+                      }
+                  }
+
+                  search.addTextChangedListener(object :
+                      android.text.TextWatcher {
+                      override fun beforeTextChanged(
+                          s: CharSequence?, start: Int,
+                          count: Int, after: Int
+                      ) {}
+
+                      override fun onTextChanged(
+                          s: CharSequence?, start: Int,
+                          before: Int, count: Int
+                      ) {
+                          loadApps(s.toString())
+                      }
+
+                      override fun afterTextChanged(
+                          s: android.text.Editable?
+                      ) {}
+                  })
+
+                  root.addView(title)
+                  root.addView(subtitle)
+                  root.addView(clock)
+                  root.addView(search,
+                      LinearLayout.LayoutParams(-1, 60))
+                  root.addView(scroll,
+                      LinearLayout.LayoutParams(-1, 0, 1f))
+
+                  setContentView(root)
+                  loadApps("")
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lucca-is-LAUNCHER-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
